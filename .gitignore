@@ -1,0 +1,27 @@
+# Arduino IDE / arduino-cli build artifacts
+build/
+*.hex
+*.elf
+*.bin
+*.map
+*.eep
+
+# PlatformIO (in case the project is ever opened with it)
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# Editor / IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Backups / temp files
+*~
+*.bak
+*.tmp
