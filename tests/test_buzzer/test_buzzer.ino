@@ -1,17 +1,7 @@
 /*
-  PASO 3: PRUEBA DEL BUZZER - Alarma Pomodoro
-  ================================================
-  Presiona SELECT para escuchar el patron de alarma (3 beeps),
-  el mismo que sonara cuando termine cada fase del Pomodoro.
-
-  Conexion:
-    Buzzer: + -> pin 7, - -> GND
-    SELECT: igual que en test_botones.ino (pull-up interno, sin resistencia)
-
-  Pines:
-    Buzzer -> D7
-    SELECT -> A0
-    LCD I2C: SDA->A4, SCL->A5, direccion 0x27
+  Prueba: reproduce el patron de alarma (3 beeps) al presionar
+  SELECT, con el cableado de pull-up interno usado en el sketch
+  final. Cableado completo: ver README.md.
 */
 
 #include <Wire.h>

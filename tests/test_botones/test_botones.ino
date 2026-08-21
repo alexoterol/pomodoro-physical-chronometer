@@ -1,24 +1,7 @@
 /*
-  PASO 2: PRUEBA DE BOTONES - Alarma Pomodoro
-  ================================================
-  Verifica que los 3 botones (SELECT, UP, DOWN) se detecten bien
-  antes de armar el menu de configuracion completo.
-
-  Conexion de cada boton:
-    Una pata -> 5V
-    La otra pata -> pin de Arduino, y tambien a GND a traves de una
-    resistencia pull-down de 10k ohm
-
-  Pines:
-    SELECT -> A0
-    UP     -> A1
-    DOWN   -> A2
-
-  LCD I2C (mismo que en test_lcd.ino):
-    VCC->5V, GND->GND, SDA->A4, SCL->A5
-    Direccion confirmada: 0x27
-
-  Libreria necesaria: "LiquidCrystal I2C" (Frank de Brabander)
+  Prueba: lee los botones SELECT/UP/DOWN y muestra en el LCD cual se
+  presiono. Usa resistencias pull-down externas (el sketch final usa
+  pull-up interno en su lugar). Cableado completo: ver README.md.
 */
 
 #include <Wire.h>
@@ -67,7 +50,7 @@ bool detectarPulsacion(Boton &b) {
 
 void mostrarBoton(String nombre) {
   lcd.setCursor(0, 1);
-  lcd.print("                "); // limpia la segunda linea
+  lcd.print("                ");
   lcd.setCursor(0, 1);
   lcd.print("Presionado: ");
   lcd.print(nombre);

@@ -1,20 +1,8 @@
 /*
-  PASO 5: PRUEBA DE LA MATRIZ LED (contador de sesiones) - Alarma Pomodoro
-  ============================================================================
-  Presiona SELECT para simular que se completo una sesion de estudio:
-  se enciende una columna mas en la matriz y el LCD muestra el conteo.
-
-  Conexion:
-    Matriz MAX7219: DIN -> pin 10, CLK -> pin 13, CS -> pin 8, VCC->5V, GND->GND
-    SELECT: igual que en las pruebas anteriores (pull-up interno, sin resistencia)
-
-  Pines:
-    Matriz -> D8, D10, D13
-    SELECT -> A0
-    LCD I2C: SDA->A4, SCL->A5, direccion 0x27
-
-  Libreria necesaria (si no la tienes aun, instalala del Administrador de
-  bibliotecas del IDE): "LedControl" de Eberhard Fahle
+  Prueba: cada pulsacion de SELECT enciende una columna mas en la
+  matriz 8x8 y muestra el conteo de sesiones en el LCD (ese conteo
+  se reemplazo despues por la barra de progreso del LCD). Ver
+  README.md.
 */
 
 #include <Wire.h>
@@ -79,7 +67,7 @@ void actualizarMatriz() {
 void loop() {
   if (detectarPulsacionSelect()) {
     sesiones++;
-    if (sesiones > 8) sesiones = 0; // reinicia el ciclo para seguir probando
+    if (sesiones > 8) sesiones = 0; // reinicia el ciclo para poder seguir probando
     actualizarMatriz();
     mostrarConteo();
   }

@@ -1,22 +1,10 @@
 /*
-  PASO 4: PRUEBA DEL SERVO (bandera indicadora) - Alarma Pomodoro
-  ====================================================================
-  Presiona SELECT para alternar la posicion del servo entre
-  ESTUDIO (0 grados) y DESCANSO (90 grados) - la misma logica
-  que usara la alarma para "anunciar" cada fase.
+  Prueba: alterna el servo entre la posicion de estudio (0 grados) y
+  descanso (90 grados) al presionar SELECT.
 
-  Conexion:
-    Servo: senal -> pin 9, VCC -> 5V, GND -> GND
-    SELECT: igual que en las pruebas anteriores (pull-up interno, sin resistencia)
-
-  Pines:
-    Servo  -> D9
-    SELECT -> A0
-    LCD I2C: SDA->A4, SCL->A5, direccion 0x27
-
-  Nota de seguridad: si el servo se mueve con fuerza/carga o tiembla,
-  considera alimentarlo con una fuente externa de 5V en vez del pin 5V
-  del Arduino, para no repetir el problema de sobrecalentamiento que tuviste.
+  Si el servo tiembla o le falta fuerza, alimentarlo con una fuente
+  externa de 5V en vez del pin 5V del Arduino (alimentarlo desde la
+  placa causo que se sobrecalentara durante el desarrollo).
 */
 
 #include <Wire.h>
@@ -33,13 +21,13 @@ bool estadoAnteriorSelect = true; // HIGH = sin presionar (pull-up)
 unsigned long ultimoCambioSelect = 0;
 const unsigned long DEBOUNCE_MS = 50;
 
-bool enEstudio = true; // empieza en fase ESTUDIO
+bool enEstudio = true;
 
 void setup() {
   pinMode(PIN_BTN_SELECT, INPUT_PULLUP);
 
   servoBandera.attach(PIN_SERVO);
-  servoBandera.write(0); // posicion inicial: estudio
+  servoBandera.write(0);
 
   lcd.init();
   lcd.backlight();
