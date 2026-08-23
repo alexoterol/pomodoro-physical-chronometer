@@ -76,10 +76,17 @@ const unsigned long INTERVALO_SIMBOLO = 2000;
 #define NOTA_G5  784   // tambien usada en el beep de "configuracion guardada"
 #define NOTA_C6  1047  // tambien usada en el beep de "configuracion guardada"
 
-// "Home" (fragmento tranquilo, para el inicio de una sesion de estudio)
-const int melodiaEstudio[]   = { NOTA_F4, NOTA_G4, NOTA_A4, NOTA_AS4, NOTA_A4, NOTA_G4, NOTA_F4, NOTA_D4, NOTA_F4, NOTA_E4, NOTA_D4, NOTA_C4 };
-const int duracionEstudio[]  = { 300, 300, 300, 300, 300, 300, 300, 350, 300, 300, 300, 450 };
-const byte NUM_NOTAS_ESTUDIO = 12;
+// "Home" (dos frases, para el inicio de una sesion de estudio)
+const int melodiaEstudio[] = {
+  NOTA_F4, NOTA_G4, NOTA_A4, NOTA_AS4, NOTA_A4, NOTA_G4, NOTA_F4, NOTA_D4, NOTA_F4, NOTA_E4, NOTA_D4, NOTA_C4,
+  NOTA_C4, NOTA_D4, NOTA_F4, NOTA_G4, NOTA_A4, NOTA_G4, NOTA_F4, NOTA_D4, NOTA_F4, NOTA_D4, NOTA_C4, NOTA_C4
+};
+const int duracionEstudio[] = {
+  300, 300, 300, 300, 300, 300, 300, 350, 300, 300, 300, 450,
+  300, 300, 300, 300, 350, 300, 300, 300, 300, 300, 350, 650
+};
+const byte NUM_NOTAS_ESTUDIO = 24;
+const unsigned long GAP_ESTUDIO_MS = 30; // silencio entre notas, para que no suenen pegadas
 
 // "Megalovania" (riff principal, para el inicio de un descanso)
 const int melodiaDescanso[]  = { NOTA_D4, NOTA_D4, NOTA_D5, NOTA_A4, NOTA_GS4, NOTA_G4, NOTA_F4, NOTA_D4, NOTA_F4, NOTA_G4 };
@@ -90,6 +97,7 @@ const byte NUM_NOTAS_DESCANSO = 10;
 // independiente del intervalo de rotacion de simbolos de la matriz.
 byte indiceNotaEstudio = 0;
 unsigned long inicioNotaEstudio = 0;
+bool notaEstudioSonando = false; // false = en el silencio entre notas
 
 struct Configuracion {
   byte minEstudio;
@@ -433,6 +441,7 @@ void alternarPausa() {
     ultimoTick = millis();
     if (faseActual == FASE_ESTUDIO) {
       inicioNotaEstudio = millis();
+      notaEstudioSonando = true;
       tone(PIN_BUZZER, melodiaEstudio[indiceNotaEstudio]);
     }
     mostrarEjecucion();
@@ -468,10 +477,13 @@ void sonarAlarma() {
 }
 
 // Suena continuamente durante toda la sesion de estudio, en bucle, sin
-// bloquear el loop() ni depender del temporizador o de la matriz.
+// bloquear el loop() ni depender del temporizador o de la matriz. Cada
+// nota deja un pequeño silencio (GAP_ESTUDIO_MS) antes de la siguiente
+// para que se escuchen como notas separadas y no como un pitido continuo.
 void iniciarMelodiaEstudio() {
   indiceNotaEstudio = 0;
   inicioNotaEstudio = millis();
+  notaEstudioSonando = true;
   tone(PIN_BUZZER, melodiaEstudio[indiceNotaEstudio]);
 }
 
@@ -480,10 +492,18 @@ void detenerMelodiaEstudio() {
 }
 
 void actualizarMelodiaEstudio() {
-  if (millis() - inicioNotaEstudio < duracionEstudio[indiceNotaEstudio]) return;
-  indiceNotaEstudio = (indiceNotaEstudio + 1) % NUM_NOTAS_ESTUDIO;
-  inicioNotaEstudio = millis();
-  tone(PIN_BUZZER, melodiaEstudio[indiceNotaEstudio]);
+  unsigned long transcurrido = millis() - inicioNotaEstudio;
+  unsigned long duracionNota = duracionEstudio[indiceNotaEstudio];
+
+  if (notaEstudioSonando && transcurrido >= duracionNota) {
+    noTone(PIN_BUZZER);
+    notaEstudioSonando = false;
+  } else if (!notaEstudioSonando && transcurrido >= duracionNota + GAP_ESTUDIO_MS) {
+    indiceNotaEstudio = (indiceNotaEstudio + 1) % NUM_NOTAS_ESTUDIO;
+    inicioNotaEstudio = millis();
+    notaEstudioSonando = true;
+    tone(PIN_BUZZER, melodiaEstudio[indiceNotaEstudio]);
+  }
 }
 
 void mostrarSimbolo(byte indice) {
