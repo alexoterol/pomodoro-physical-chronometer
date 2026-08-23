@@ -25,7 +25,7 @@ The device cycles through **study** and **break** phases (with a **long break** 
 - The **LCD** shows the current phase and a MM:SS countdown, plus a progress bar for the phase and a session counter.
 - A **servo** rotates a small flag/pointer to a different position depending on the phase, and gives it a quick "shake" one minute before the phase ends.
 - An **8×8 LED matrix** plays a small decorative animation while a session is running.
-- A **buzzer** plays a short melody every time the phase changes.
+- A **buzzer** loops a calm tune throughout each study session and plays a short alarm riff when a break starts.
 - Two **LEDs** (red/green) give an at-a-glance status of whether you're studying or on a break.
 - All settings (durations, sessions per cycle) are configurable from the device itself and persisted in **EEPROM**, so they survive a power cycle.
 
@@ -36,8 +36,8 @@ The device cycles through **study** and **break** phases (with a **long break** 
 - Full Pomodoro state machine: `study → short break → study → ... → long break`, looping indefinitely.
 - Flicker-free LCD updates (no `lcd.clear()` per tick, no dynamic `String` allocation).
 - A 10-segment LCD progress bar for the current phase, plus `sessions/total` counter.
-- Rotating decorative glyphs on the LED matrix while a session runs.
-- An ascending 4-note "8-bit" melody on every phase change, and a distinct confirmation beep when settings are saved.
+- Rotating LED matrix icons with a *Berserk* / geek-culture theme (skull, sword, brand/eye, hawk wings, inverted cross, space invader, ghost, heart).
+- Music from *Undertale* on the buzzer: a calm excerpt of "Home" loops non-blocking for the whole study session (independent of the LCD countdown and the matrix animation), and the "Megalovania" riff plays once when a break starts. A distinct beep also confirms when settings are saved.
 - A one-minute-remaining physical warning (servo shake).
 - Pause/resume support mid-session.
 - Optional serial debug mode for verifying button wiring.
@@ -108,9 +108,10 @@ graph LR
 - Uncommenting `#define DEBUG_BOTONES` at the top of the sketch prints the three raw button states over Serial (9600 baud) once per second — useful to confirm wiring without relying on the app logic.
 
 **Buzzer**
-- Driven with `tone()` / `noTone()` on pin `D7`.
-- Phase-change alarm: an ascending 4-note "8-bit" arpeggio — C5, E5, G5, C6 (523/659/784/1047 Hz).
-- Settings-saved confirmation: a short 2-note G5 → C6 beep.
+- Driven with `tone()` / `noTone()` on pin `D7`. Both tracks are from *Undertale* (Toby Fox).
+- **Study sessions** get a continuous, non-blocking loop of a calm excerpt of "Home" — F4, G4, A4, A#4, A4, G4, F4, D4, F4, E4, D4, C4 — instead of a one-shot chime. `entrarAFase()` starts it (`iniciarMelodiaEstudio()`) the moment a study phase begins and stops it (`detenerMelodiaEstudio()`) the moment it ends; while running, `loop()` calls `actualizarMelodiaEstudio()` every iteration, which just checks "has the current note played long enough?" and advances if so. It never calls `delay()`, so it runs independently of (and never blocks) the LCD countdown or the LED matrix animation. Pausing (`SELECT`) silences it immediately and resumes on the same note when unpaused.
+- **Breaks** get a one-shot alarm instead: the opening riff of "Megalovania" — D4, D4, D5, A4, G#4, G4, F4, D4, F4, G4 — played with the original blocking `tone()` + `delay()` loop, since it's brief and only fires once per transition.
+- Settings-saved confirmation: a short, unrelated 2-note G5 → C6 beep.
 
 **Servo (phase flag)**
 - `Servo` library on pin `D9`.
@@ -120,7 +121,7 @@ graph LR
 **LED matrix (`LedControl`, MAX7219)**
 - `LedControl matriz(DIN=10, CLK=13, CS=8, 1);` — one daisy-chained module.
 - `matriz.setIntensity(0, 8)` sets brightness; `matriz.shutdown(0, false)` wakes the driver from its power-saving state.
-- While a session is running, it loops every 2 seconds through six simplified katakana-style 8×8 glyphs stored in `PROGMEM`, purely as a decorative "running" indicator.
+- While a session is running, it loops every 2 seconds through eight 8×8 glyphs stored in `PROGMEM` — a skull, a sword, a stylized eye (brand of sacrifice), hawk wings, an inverted cross, a space invader, a ghost and a heart — purely as a decorative "running" indicator with a *Berserk* / geek-culture theme.
 - A row-by-row wipe animation plays once at startup as a welcome effect.
 
 **Status LEDs**

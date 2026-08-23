@@ -44,28 +44,52 @@ byte bloqueLleno[8]  = {B11111, B11111, B11111, B11111, B11111, B11111, B11111, 
 #define LCD_CHAR_ABAJO  1
 #define LCD_CHAR_BLOQUE 2
 
-// Glifos tipo katakana simplificados, usados como animacion
-// decorativa en la matriz mientras corre una sesion.
-#define NUM_KATAKANA 6
-const byte katakana[NUM_KATAKANA][8] PROGMEM = {
-  {B11111111, B10000001, B10000001, B10000001, B10000001, B10000001, B10000001, B11111111}, // RO
-  {B00000000, B01111110, B00000000, B00000000, B00000000, B01111110, B00000000, B00000000}, // NI
-  {B11111110, B10000000, B10000000, B10000000, B10000000, B10000000, B10000000, B11111110}, // KO
-  {B00100000, B00100000, B00100000, B01111100, B00100000, B00100000, B00100000, B00100000}, // TO
-  {B01000010, B01000010, B01000010, B01000010, B01000010, B01000010, B01000100, B01001000}, // RI
-  {B00000000, B00111100, B00000000, B00011110, B00000000, B00001111, B00000000, B00000000}  // MI
+// Iconos estilo Berserk y cultura friki, en animacion rotativa en la
+// matriz mientras corre una sesion.
+#define NUM_SIMBOLOS 8
+const byte simbolos[NUM_SIMBOLOS][8] PROGMEM = {
+  {B00111100, B01111110, B11011011, B11111111, B11111111, B11100111, B01111110, B00111100}, // calavera
+  {B00011000, B00011000, B00011000, B00011000, B01111110, B00011000, B00011000, B00111100}, // espada (Dragon Slayer)
+  {B00000000, B00111100, B01000010, B10100101, B10100101, B01000010, B00111100, B00000000}, // ojo / marca del sacrificio
+  {B01000010, B11100111, B11111111, B01111110, B00111100, B00111100, B00100100, B01000010}, // alas del halcon
+  {B00011000, B00011000, B00011000, B00011000, B00011000, B01111110, B00011000, B00011000}, // cruz invertida
+  {B00100100, B00100100, B00111100, B01111110, B11011011, B11111111, B10111101, B10000001}, // space invader
+  {B00111100, B01111110, B11111111, B11011011, B11111111, B11111111, B11111111, B10101010}, // fantasma
+  {B01100110, B11111111, B11111111, B11111111, B01111110, B00111100, B00011000, B00000000}  // corazon
 };
-byte indiceKana = 0;
-unsigned long ultimoCambioKana = 0;
-const unsigned long INTERVALO_KANA = 2000;
+byte indiceSimbolo = 0;
+unsigned long ultimoCambioSimbolo = 0;
+const unsigned long INTERVALO_SIMBOLO = 2000;
 
-#define NOTA_C5 523
-#define NOTA_E5 659
-#define NOTA_G5 784
-#define NOTA_C6 1047
-const int melodiaNotas[]    = { NOTA_C5, NOTA_E5, NOTA_G5, NOTA_C6 };
-const int melodiaDuracion[] = { 100, 100, 100, 220 };
-const byte NUM_NOTAS_MELODIA = 4;
+// Musica de Undertale (Toby Fox) usada como alarma al cambiar de fase:
+// al entrar a estudio suena un fragmento tranquilo de "Home", y al
+// entrar a un descanso suena el riff de "Megalovania".
+#define NOTA_C4  262
+#define NOTA_D4  294
+#define NOTA_E4  330
+#define NOTA_F4  349
+#define NOTA_G4  392
+#define NOTA_GS4 415
+#define NOTA_AS4 466
+#define NOTA_A4  440
+#define NOTA_D5  587
+#define NOTA_G5  784   // tambien usada en el beep de "configuracion guardada"
+#define NOTA_C6  1047  // tambien usada en el beep de "configuracion guardada"
+
+// "Home" (fragmento tranquilo, para el inicio de una sesion de estudio)
+const int melodiaEstudio[]   = { NOTA_F4, NOTA_G4, NOTA_A4, NOTA_AS4, NOTA_A4, NOTA_G4, NOTA_F4, NOTA_D4, NOTA_F4, NOTA_E4, NOTA_D4, NOTA_C4 };
+const int duracionEstudio[]  = { 300, 300, 300, 300, 300, 300, 300, 350, 300, 300, 300, 450 };
+const byte NUM_NOTAS_ESTUDIO = 12;
+
+// "Megalovania" (riff principal, para el inicio de un descanso)
+const int melodiaDescanso[]  = { NOTA_D4, NOTA_D4, NOTA_D5, NOTA_A4, NOTA_GS4, NOTA_G4, NOTA_F4, NOTA_D4, NOTA_F4, NOTA_G4 };
+const int duracionDescanso[] = { 150, 150, 150, 150, 150, 150, 150, 150, 150, 220 };
+const byte NUM_NOTAS_DESCANSO = 10;
+
+// "Home" en bucle no bloqueante durante toda la sesion de estudio,
+// independiente del intervalo de rotacion de simbolos de la matriz.
+byte indiceNotaEstudio = 0;
+unsigned long inicioNotaEstudio = 0;
 
 struct Configuracion {
   byte minEstudio;
@@ -162,7 +186,10 @@ void loop() {
 
   if (estado == EJECUTANDO) {
     actualizarTemporizador();
-    actualizarMatrizKatakana();
+    actualizarMatrizSimbolos();
+    if (faseActual == FASE_ESTUDIO) {
+      actualizarMelodiaEstudio();
+    }
   }
 }
 
@@ -327,6 +354,12 @@ void entrarAFase(Fase nuevaFase, byte minutos) {
   bool esEstudio = (faseActual == FASE_ESTUDIO);
   digitalWrite(PIN_LED_ROJO, esEstudio ? HIGH : LOW);
   digitalWrite(PIN_LED_VERDE, esEstudio ? LOW : HIGH);
+
+  if (esEstudio) {
+    iniciarMelodiaEstudio();
+  } else {
+    detenerMelodiaEstudio();
+  }
 }
 
 void iniciarPomodoro() {
@@ -335,9 +368,9 @@ void iniciarPomodoro() {
   ultimoTick = millis();
   estado = EJECUTANDO;
 
-  indiceKana = 0;
-  ultimoCambioKana = millis();
-  mostrarKatakana(indiceKana);
+  indiceSimbolo = 0;
+  ultimoCambioSimbolo = millis();
+  mostrarSimbolo(indiceSimbolo);
 
   mostrarEjecucion();
 }
@@ -361,7 +394,13 @@ void actualizarTemporizador() {
 }
 
 void finalizarFase() {
-  sonarAlarma();
+  // Si lo que sigue es un descanso, suena el chime de "Megalovania". Si
+  // lo que sigue es estudio, no hace falta: entrarAFase() arranca ahi
+  // mismo el loop de "Home", que ya sirve de aviso.
+  bool siguienteEsEstudio = (faseActual != FASE_ESTUDIO);
+  if (!siguienteEsEstudio) {
+    sonarAlarma();
+  }
 
   if (faseActual == FASE_ESTUDIO) {
     sesionesCompletadas++;
@@ -386,9 +425,16 @@ void alternarPausa() {
   if (estado == EJECUTANDO) {
     estado = PAUSADO;
     imprimirLinea(0, "PAUSADO");
+    if (faseActual == FASE_ESTUDIO) {
+      noTone(PIN_BUZZER);
+    }
   } else if (estado == PAUSADO) {
     estado = EJECUTANDO;
     ultimoTick = millis();
+    if (faseActual == FASE_ESTUDIO) {
+      inicioNotaEstudio = millis();
+      tone(PIN_BUZZER, melodiaEstudio[indiceNotaEstudio]);
+    }
     mostrarEjecucion();
   }
 }
@@ -414,25 +460,44 @@ void avisoServoUnMinuto() {
 }
 
 void sonarAlarma() {
-  for (byte i = 0; i < NUM_NOTAS_MELODIA; i++) {
-    tone(PIN_BUZZER, melodiaNotas[i], melodiaDuracion[i]);
-    delay(melodiaDuracion[i] + 30);
+  for (byte i = 0; i < NUM_NOTAS_DESCANSO; i++) {
+    tone(PIN_BUZZER, melodiaDescanso[i], duracionDescanso[i]);
+    delay(duracionDescanso[i] + 30);
   }
   noTone(PIN_BUZZER);
 }
 
-void mostrarKatakana(byte indice) {
+// Suena continuamente durante toda la sesion de estudio, en bucle, sin
+// bloquear el loop() ni depender del temporizador o de la matriz.
+void iniciarMelodiaEstudio() {
+  indiceNotaEstudio = 0;
+  inicioNotaEstudio = millis();
+  tone(PIN_BUZZER, melodiaEstudio[indiceNotaEstudio]);
+}
+
+void detenerMelodiaEstudio() {
+  noTone(PIN_BUZZER);
+}
+
+void actualizarMelodiaEstudio() {
+  if (millis() - inicioNotaEstudio < duracionEstudio[indiceNotaEstudio]) return;
+  indiceNotaEstudio = (indiceNotaEstudio + 1) % NUM_NOTAS_ESTUDIO;
+  inicioNotaEstudio = millis();
+  tone(PIN_BUZZER, melodiaEstudio[indiceNotaEstudio]);
+}
+
+void mostrarSimbolo(byte indice) {
   for (byte fila = 0; fila < 8; fila++) {
-    byte valor = pgm_read_byte(&(katakana[indice][fila]));
+    byte valor = pgm_read_byte(&(simbolos[indice][fila]));
     matriz.setRow(0, fila, valor);
   }
 }
 
-void actualizarMatrizKatakana() {
-  if (millis() - ultimoCambioKana >= INTERVALO_KANA) {
-    ultimoCambioKana = millis();
-    indiceKana = (indiceKana + 1) % NUM_KATAKANA;
-    mostrarKatakana(indiceKana);
+void actualizarMatrizSimbolos() {
+  if (millis() - ultimoCambioSimbolo >= INTERVALO_SIMBOLO) {
+    ultimoCambioSimbolo = millis();
+    indiceSimbolo = (indiceSimbolo + 1) % NUM_SIMBOLOS;
+    mostrarSimbolo(indiceSimbolo);
   }
 }
 
