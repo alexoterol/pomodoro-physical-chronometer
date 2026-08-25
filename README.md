@@ -32,14 +32,15 @@ The device cycles through **study** and **break** phases (with a **long break** 
 ## Features
 
 - Two-screen main menu (**Start** / **Configure**) navigated with three buttons.
-- Guided configuration flow for 4 settings, each clamped to a sensible min/max range.
+- Guided configuration flow for 5 settings (durations, sessions per cycle, and a music on/off toggle), each clamped to a sensible min/max range.
 - Full Pomodoro state machine: `study → short break → study → ... → long break`, looping indefinitely.
 - Flicker-free LCD updates (no `lcd.clear()` per tick, no dynamic `String` allocation).
 - A 10-segment LCD progress bar for the current phase, plus `sessions/total` counter.
 - Rotating LED matrix icons with a *Berserk* / geek-culture theme (skull, sword, brand/eye, hawk wings, inverted cross, space invader, ghost, heart).
 - Music from *Undertale* on the buzzer: a calm excerpt of "Home" loops non-blocking for the whole study session (independent of the LCD countdown and the matrix animation), and the "Megalovania" riff plays once when a break starts. A distinct beep also confirms when settings are saved.
 - A one-minute-remaining physical warning (servo shake).
-- Pause/resume support mid-session.
+- Pause/resume support mid-session, plus a way to cancel a running Pomodoro and return to the main menu.
+- Music can be turned off entirely from the **Configure** menu, for silent operation.
 - Optional serial debug mode for verifying button wiring.
 
 ## Hardware used
@@ -112,6 +113,7 @@ graph LR
 - **Study sessions** get a continuous, non-blocking loop of a two-phrase, "Home"-inspired tune (24 notes) instead of a one-shot chime. `entrarAFase()` starts it (`iniciarMelodiaEstudio()`) the moment a study phase begins and stops it (`detenerMelodiaEstudio()`) the moment it ends; while running, `loop()` calls `actualizarMelodiaEstudio()` every iteration, advancing a small sounding/resting state machine — each note plays for its full duration, then goes silent for `GAP_ESTUDIO_MS` (30 ms) before the next one starts, so consecutive notes are heard as distinct notes instead of one continuous pitch-sliding tone. It never calls `delay()`, so it runs independently of (and never blocks) the LCD countdown or the LED matrix animation. Pausing (`SELECT`) silences it immediately and resumes on the same note when unpaused.
 - **Breaks** get a one-shot alarm instead: the opening riff of "Megalovania" — D4, D4, D5, A4, G#4, G4, F4, D4, F4, G4 — played with the original blocking `tone()` + `delay()` loop, since it's brief and only fires once per transition.
 - Settings-saved confirmation: a short, unrelated 2-note G5 → C6 beep.
+- Both the "Home" loop and the "Megalovania" riff check the **Music** setting (`config.musica`) and do nothing when it's off; the save-confirmation beep always plays regardless, since it's UI feedback rather than music.
 
 **Servo (phase flag)**
 - `Servo` library on pin `D9`.
@@ -128,9 +130,9 @@ graph LR
 - Red (`D4`) is on while studying, green (`D5`) is on during any break — exactly one is `HIGH` at a time, based on the current phase.
 
 **EEPROM (persisted configuration)**
-- Address `0` stores a "magic byte" (`0xA5`) used to detect whether valid settings were ever saved.
-- Address `1` onward stores the `Configuracion` struct (study minutes, break minutes, sessions per cycle, long-break minutes) via `EEPROM.put` / `EEPROM.get`.
-- On first boot (or a blank Arduino where the magic byte isn't found), the sketch loads hardcoded defaults and immediately saves them.
+- Address `0` stores a "magic byte" (`0xA6`) used to detect whether valid settings were ever saved.
+- Address `1` onward stores the `Configuracion` struct (study minutes, break minutes, sessions per cycle, long-break minutes, music on/off) via `EEPROM.put` / `EEPROM.get`.
+- On first boot (or a blank Arduino where the magic byte isn't found), the sketch loads hardcoded defaults and immediately saves them. The magic byte is bumped every time a field is added to `Configuracion`, so a board with settings saved under an older, differently-sized struct falls back to defaults instead of reading garbage into the new field.
 
 ## Required libraries
 
@@ -178,9 +180,9 @@ Each sketch lives in its own folder named after the `.ino` file, as required by 
 | Main menu | Toggle between **Start** and **Configure** | Confirm the highlighted option |
 | Configure | Increase / decrease the current value (clamped to its min–max range) | Confirm and move to the next setting; after the last one, saves to EEPROM and returns to the menu |
 | Running | — | Pause |
-| Paused | — | Resume |
+| Paused | `UP`: cancel the Pomodoro and return to the main menu | Resume |
 
-Once a Pomodoro cycle has started, SELECT only pauses/resumes it — by design there is no "hold to exit" shortcut back to the main menu, so a running cycle always plays out to completion (or until the board is reset/powered off).
+While running, SELECT only pauses/resumes — there's no way to cancel mid-session by accident. To cancel, pause first (`SELECT`), then press `UP`; the LCD shows an `UP=Cancelar` hint on the second line while paused as a reminder. Canceling resets the session counter, turns off both status LEDs, clears the LED matrix and stops any music, then returns to the main menu.
 
 ## Default settings
 
@@ -192,6 +194,7 @@ Used the first time the device boots (or after an EEPROM reset), and adjustable 
 | Break duration | 5 min | 1–30 min |
 | Sessions before a long break | 4 | 2–8 |
 | Long break duration | 15 min | 5–45 min |
+| Music | On | On / Off |
 
 ## How this project was built
 

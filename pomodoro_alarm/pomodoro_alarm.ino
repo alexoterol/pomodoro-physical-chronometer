@@ -104,10 +104,11 @@ struct Configuracion {
   byte minDescanso;
   byte sesionesParaDescansoLargo;
   byte minDescansoLargo;
+  byte musica; // 1 = musica activada, 0 = desactivada
 };
 Configuracion config;
 const int EEPROM_ADDR = 0;
-const byte EEPROM_MAGIC = 0xA5;
+const byte EEPROM_MAGIC = 0xA6; // subido de 0xA5: cambio el tamano de Configuracion
 
 enum EstadoApp { MENU_PRINCIPAL, CONFIGURANDO, EJECUTANDO, PAUSADO };
 EstadoApp estado = MENU_PRINCIPAL;
@@ -217,6 +218,7 @@ void cargarConfiguracion() {
     config.minDescanso = 5;
     config.sesionesParaDescansoLargo = 4;
     config.minDescansoLargo = 15;
+    config.musica = 1;
     guardarConfiguracion();
   }
 }
@@ -271,10 +273,15 @@ void leerBotones() {
       break;
 
     case EJECUTANDO:
-    case PAUSADO:
-      // Unica accion: SELECT pausa/reanuda. No hay forma de volver al
-      // menu principal mientras hay una sesion en curso.
+      // Mientras corre, SELECT es la unica accion posible: pausa.
       if (selPulsado) alternarPausa();
+      break;
+
+    case PAUSADO:
+      // En pausa, SELECT reanuda y UP cancela el Pomodoro y vuelve al
+      // menu. Se pide pausar primero para no cancelar por error.
+      if (selPulsado) alternarPausa();
+      if (upPulsado) cancelarPomodoro();
       break;
   }
 }
@@ -292,7 +299,8 @@ void manejarConfig(bool up, bool down, bool sel) {
     case 0: valor = &config.minEstudio; minimo = 5; maximo = 90; break;
     case 1: valor = &config.minDescanso; minimo = 1; maximo = 30; break;
     case 2: valor = &config.sesionesParaDescansoLargo; minimo = 2; maximo = 8; break;
-    default: valor = &config.minDescansoLargo; minimo = 5; maximo = 45; break;
+    case 3: valor = &config.minDescansoLargo; minimo = 5; maximo = 45; break;
+    default: valor = &config.musica; minimo = 0; maximo = 1; break;
   }
 
   if (up && *valor < maximo) (*valor)++;
@@ -300,7 +308,7 @@ void manejarConfig(bool up, bool down, bool sel) {
 
   if (sel) {
     pasoConfig++;
-    if (pasoConfig > 3) {
+    if (pasoConfig > 4) {
       guardarConfiguracion();
       tone(PIN_BUZZER, NOTA_G5, 80); delay(100); noTone(PIN_BUZZER);
       tone(PIN_BUZZER, NOTA_C6, 120); delay(150); noTone(PIN_BUZZER);
@@ -333,9 +341,13 @@ void mostrarPasoConfig() {
       snprintf(titulo, sizeof(titulo), "Sesiones/ciclo");
       snprintf(valorTxt, sizeof(valorTxt), "%d", config.sesionesParaDescansoLargo);
       break;
-    default:
+    case 3:
       snprintf(titulo, sizeof(titulo), "Descanso largo");
       snprintf(valorTxt, sizeof(valorTxt), "%d min", config.minDescansoLargo);
+      break;
+    default:
+      snprintf(titulo, sizeof(titulo), "Musica");
+      snprintf(valorTxt, sizeof(valorTxt), "%s", config.musica ? "Activada" : "Desactivada");
       break;
   }
 
@@ -433,19 +445,34 @@ void alternarPausa() {
   if (estado == EJECUTANDO) {
     estado = PAUSADO;
     imprimirLinea(0, "PAUSADO");
+    imprimirLinea(1, "UP=Cancelar");
     if (faseActual == FASE_ESTUDIO) {
       noTone(PIN_BUZZER);
     }
   } else if (estado == PAUSADO) {
     estado = EJECUTANDO;
     ultimoTick = millis();
-    if (faseActual == FASE_ESTUDIO) {
+    if (faseActual == FASE_ESTUDIO && config.musica) {
       inicioNotaEstudio = millis();
       notaEstudioSonando = true;
       tone(PIN_BUZZER, melodiaEstudio[indiceNotaEstudio]);
     }
     mostrarEjecucion();
   }
+}
+
+// Corta el Pomodoro en curso (solo se puede llamar en pausa) y vuelve
+// al menu principal, con los conteos de sesion en cero.
+void cancelarPomodoro() {
+  detenerMelodiaEstudio();
+  digitalWrite(PIN_LED_ROJO, LOW);
+  digitalWrite(PIN_LED_VERDE, LOW);
+  matriz.clearDisplay(0);
+
+  sesionesCompletadas = 0;
+  estado = MENU_PRINCIPAL;
+  cursorMenuPrincipal = 0;
+  mostrarMenuPrincipal();
 }
 
 void moverServo(Fase f) {
@@ -469,6 +496,7 @@ void avisoServoUnMinuto() {
 }
 
 void sonarAlarma() {
+  if (!config.musica) return;
   for (byte i = 0; i < NUM_NOTAS_DESCANSO; i++) {
     tone(PIN_BUZZER, melodiaDescanso[i], duracionDescanso[i]);
     delay(duracionDescanso[i] + 30);
@@ -481,6 +509,7 @@ void sonarAlarma() {
 // nota deja un pequeño silencio (GAP_ESTUDIO_MS) antes de la siguiente
 // para que se escuchen como notas separadas y no como un pitido continuo.
 void iniciarMelodiaEstudio() {
+  if (!config.musica) return;
   indiceNotaEstudio = 0;
   inicioNotaEstudio = millis();
   notaEstudioSonando = true;
@@ -492,6 +521,7 @@ void detenerMelodiaEstudio() {
 }
 
 void actualizarMelodiaEstudio() {
+  if (!config.musica) return;
   unsigned long transcurrido = millis() - inicioNotaEstudio;
   unsigned long duracionNota = duracionEstudio[indiceNotaEstudio];
 
